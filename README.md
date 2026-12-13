@@ -1,0 +1,32 @@
+# Swagger UI: deep links to schemas
+
+> **Official ModJolt catalog mod.**
+
+In [Swagger UI](https://github.com/swagger-api/swagger-ui) **v5.36.0** with `deepLinking: true`, every schema gets a URL (`#/components/schemas/Pet`) and every `$ref` type gets a small link icon that jumps to it.
+
+![Swagger UI Schemas section with link icons next to the Category, Tag and Owner references inside Pet and on every schema](images/schema-links.png)
+
+## Try this mod
+
+Paste this into Claude Code on your Mac:
+
+```text
+Give me swagger-api/swagger-ui with this exact mod: https://github.com/modjolt/swagger-ui-model-links/tree/984415d500ba685a844f035e3c1453b09efcefdc/model-links and nothing else. If ModJolt is not installed, get it only from its official release https://github.com/modjolt/modjolt/releases/tag/v0.3.0-rc.23 and, before installing, verify the release and asset attestations with gh and check that the archive's SHA-256 is d61b5f0a4ea73868d3a0e43f57cf1e1f7023357aa31bf9c51152476cabd07a4c. Use a fresh copy of the Swagger UI version the mod names. Show me what the mods change and stop for my own approval before any third-party code runs. Then open the working app. Stop if any verification fails.
+```
+
+This link is pinned to one exact version (commit `984415d500ba685a844f035e3c1453b09efcefdc`); this page can change, the pinned files can't.
+
+**Before you paste it:**
+- Check that the ModJolt link in it really is `github.com/modjolt/modjolt`. An attestation shows the file came from that release; it doesn't make the code safe.
+- It needs Claude Code on an Apple-silicon Mac, Node.js 22, git, the GitHub CLI (`gh`) signed in to any GitHub account (to verify the release), Google Chrome and a few GB free ([full list](https://github.com/modjolt/modjolt/blob/main/docs/QUICKSTART.md)).
+- Use a test setup: the customised app runs with your own rights, and undo restores code, not data.
+
+**What it does and doesn't do:** Clicking the link icon next to a referenced type (property, array items, nested type, request or response schema) opens the Schemas/Models section, expands that schema and scrolls to it; clicking the type name still expands it in place, as stock does. Each schema's URL is its `$ref` path (`#/components/schemas/Pet` for OpenAPI 3, `#/definitions/Pet` for Swagger 2.0): opening it shows the schema expanded, and expanding a schema puts its URL in the address bar, as operations do. Works with the virtualized schema list (checked with 120 schemas). With `deepLinking: false` nothing changes (checked against stock). Limits: OpenAPI 3.0 and Swagger 2.0 only (3.1 uses a different renderer); same-document refs only; a Swagger 2.0 tag named `definitions` clashes with schema URLs; dark mode not checked. Verified on v5.36.0 only. It changes your own local copy of Swagger UI, not a hosted Swagger UI or the swagger-ui-dist package. It answers [swagger-ui#1369](https://github.com/swagger-api/swagger-ui/issues/1369).
+
+**[What it changes, its checks and evidence →](model-links/README.md)** · Problems with this mod: open an issue here (no tokens, private URLs or credentials). ModJolt itself: [its repository](https://github.com/modjolt/modjolt).
+
+Made with [ModJolt](https://github.com/modjolt/modjolt): *Don't rebuild it. Make it yours.* Independent mod, not endorsed by the Swagger UI project or SmartBear; the code change follows Swagger UI's Apache-2.0 licence ([UPSTREAM-LICENSE](model-links/UPSTREAM-LICENSE)); this repository's own files (checks, docs) are MIT ([LICENSE](LICENSE)).
+
+---
+
+**[More mods in the ModJolt catalog →](https://github.com/modjolt/modjolt#the-catalog)** · **[Make your own →](https://github.com/modjolt/modjolt#make-your-own)**
