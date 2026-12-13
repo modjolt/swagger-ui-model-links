@@ -1,0 +1,618 @@
+diff --git a/src/core/plugins/deep-linking/layout.ts b/src/core/plugins/deep-linking/layout.ts
+index 47063054136934086ddff8596aa00390d486760c..22b3c12e5f2daf7fdcef80b9c3d742818773ea05 100644
+--- a/src/core/plugins/deep-linking/layout.ts
++++ b/src/core/plugins/deep-linking/layout.ts
+@@ -70,6 +70,7 @@ interface LayoutActions {
+   clearScrollToVirtualizedSchema: () => void
+   scrollToVirtualizedOperation: (key: ShowKey) => void
+   clearScrollToVirtualizedOperation: () => void
++  jumpToModel: (name: string) => void
+ }
+ 
+ type GetConfigs = () => { deepLinking?: boolean }
+@@ -77,6 +78,7 @@ type GetConfigs = () => { deepLinking?: boolean }
+ interface System {
+   layoutSelectors: LayoutSelectors
+   layoutActions: LayoutActions
++  specSelectors: { isOAS3: () => boolean }
+   fn: {
+     getScrollParent: (element: Element, includeHidden?: boolean) => Element
+   }
+@@ -114,22 +116,15 @@ export const show =
+       // No hash-friendly list?
+       if (!urlHashArray.length) return
+ 
+-      const [type, assetName] = urlHashArray
+-
+       if (!shown) {
+         setHash("/")
+         return
+       }
+ 
+-      if (urlHashArray.length === 2) {
+-        setHash(
+-          createDeepLinkPath(
+-            `/${encodeURIComponent(type)}/${encodeURIComponent(assetName)}`
+-          )
+-        )
+-      } else if (urlHashArray.length === 1) {
+-        setHash(createDeepLinkPath(`/${encodeURIComponent(type)}`))
+-      }
++      // "/tag", "/tag/operationId" or a schema: "/components/schemas/Name", "/definitions/Name"
++      setHash(
++        createDeepLinkPath(`/${urlHashArray.map(encodeURIComponent).join("/")}`)
++      )
+     } catch (e) {
+       // This functionality is not mission-critical, so if something goes wrong,
+       // we'll just move on
+@@ -180,6 +175,17 @@ export const parseDeepLinkHash =
+ 
+       const [type, tagId = "", maybeOperationId = ""] = isShownKey
+ 
++      if (type === "components" || type === "definitions") {
++        // a schema: open the Models/Schemas section and the schema, then scroll to it
++        layoutActions.show(isShownKey.slice(0, -1), true)
++        layoutActions.show(isShownKey, true)
++        layoutActions.scrollTo(isShownKey)
++        layoutActions.scrollToVirtualizedSchema(
++          isShownKey[isShownKey.length - 1]
++        )
++        return
++      }
++
+       if (type === "operations") {
+         // we're going to show an operation, so we need to expand the tag as well
+         const tagIsShownKey = layoutSelectors.isShownKeyFromUrlHashArray([
+@@ -222,6 +228,33 @@ export const parseDeepLinkHash =
+     }
+   }
+ 
++// Open a schema in the Models/Schemas section, expanded, and scroll to it (puts its URL in the hash)
++export const jumpToModel =
++  (name: string) =>
++  ({ layoutActions, specSelectors }: System): void => {
++    const sectionKey = specSelectors.isOAS3()
++      ? ["components", "schemas"]
++      : ["definitions"]
++    const key = [...sectionKey, name]
++    layoutActions.show(sectionKey, true)
++    layoutActions.show(key, true)
++
++    const element = Array.from(
++      document.querySelectorAll(".models .model-container")
++    ).find((node) => node.getAttribute("data-name") === name)
++
++    if (element && !element.closest(".models-scroll")) {
++      layoutActions.scrollToElement(element)
++      return
++    }
++    if (!element) {
++      // not rendered yet: scroll once it mounts (see Models' readyToScroll)
++      layoutActions.scrollTo(key)
++    }
++    // the virtualized list scrolls to the schema's index itself
++    layoutActions.scrollToVirtualizedSchema(name)
++  }
++
+ export const readyToScroll =
+   (showKey: ShowKey, ref: Element) =>
+   (system: System): void => {
+@@ -346,6 +379,7 @@ export default {
+         clearScrollToVirtualizedSchema,
+         scrollToVirtualizedOperation,
+         clearScrollToVirtualizedOperation,
++        jumpToModel,
+       },
+       selectors: {
+         getScrollToKey(state: LayoutState): List<string> | undefined {
+@@ -366,7 +400,23 @@ export default {
+           urlHashArray: UrlHashArray
+         ): ShowKey {
+           const [tag, operationId] = urlHashArray
+-          // We only put operations in the URL
++          // Schemas: their path in the spec, as in a $ref
++          if (
++            urlHashArray.length === 3 &&
++            tag === "components" &&
++            operationId === "schemas" &&
++            urlHashArray[2]
++          ) {
++            return ["components", "schemas", urlHashArray[2]]
++          }
++          if (
++            urlHashArray.length === 2 &&
++            tag === "definitions" &&
++            operationId
++          ) {
++            return ["definitions", operationId]
++          }
++          // Operations and tags
+           if (operationId) {
+             return ["operations", tag, operationId]
+           } else if (tag) {
+@@ -379,7 +429,19 @@ export default {
+           showKey: ShowKey
+         ): UrlHashArray {
+           const [type, tag, operationId] = showKey
+-          // We only put operations in the URL
++          // Schemas: their path in the spec, as in a $ref
++          if (
++            showKey.length === 3 &&
++            type === "components" &&
++            tag === "schemas" &&
++            operationId
++          ) {
++            return [...showKey]
++          }
++          if (showKey.length === 2 && type === "definitions" && tag) {
++            return [...showKey]
++          }
++          // Operations and tags
+           if (type === "operations") {
+             return [tag, operationId]
+           } else if (type === "operations-tag") {
+diff --git a/src/core/plugins/json-schema-5/components/array-model.jsx b/src/core/plugins/json-schema-5/components/array-model.jsx
+index 283304f495b2f004c1383525c64cb03c1de3233f..9a9d25adb84c15bdf51a1282780ae159871e016a 100644
+--- a/src/core/plugins/json-schema-5/components/array-model.jsx
++++ b/src/core/plugins/json-schema-5/components/array-model.jsx
+@@ -50,6 +50,7 @@ export default class ArrayModel extends Component {
+     const Model = getComponent("Model")
+     const Property = getComponent("Property")
+     const Link = getComponent("Link")
++    const ModelDeepLink = getComponent("ModelDeepLink", true)
+ 
+     const titleEl = title &&
+       <strong className="model-title">
+@@ -64,6 +65,7 @@ export default class ArrayModel extends Component {
+     return <span className="model">
+       <ModelCollapse
+         title={titleEl}
++        titleAddon={schema.get("$$ref") ? <ModelDeepLink $ref={schema.get("$$ref")} /> : null}
+         onToggle={this.handleToggle}
+         expanded={isExpanded}
+         collapsedContent="[...]"
+diff --git a/src/core/plugins/json-schema-5/components/model-collapse.jsx b/src/core/plugins/json-schema-5/components/model-collapse.jsx
+index 24edd242940b48cb31d29efe900a447ea6c7b970..56fa98fdc9e9d89e439c52dc8a278e98f64fc02a 100644
+--- a/src/core/plugins/json-schema-5/components/model-collapse.jsx
++++ b/src/core/plugins/json-schema-5/components/model-collapse.jsx
+@@ -9,6 +9,7 @@ export default class ModelCollapse extends Component {
+     expanded: PropTypes.bool,
+     children: PropTypes.any,
+     title: PropTypes.element,
++    titleAddon: PropTypes.node,
+     modelName: PropTypes.string,
+     classes: PropTypes.string,
+     onToggle: PropTypes.func,
+@@ -91,6 +92,7 @@ export default class ModelCollapse extends Component {
+           <span className={ "model-toggle" + ( this.state.expanded ? "" : " collapsed" ) }></span>
+           { !this.state.expanded && <span>{this.state.collapsedContent}</span> }
+         </button>
++        { this.props.titleAddon }
+ 
+         { this.state.expanded && this.props.children }
+       </span>
+diff --git a/src/core/plugins/json-schema-5/components/model-deep-link.jsx b/src/core/plugins/json-schema-5/components/model-deep-link.jsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..e5c99727ab7024c54cc7b8e1ede12b64338793f7
+--- /dev/null
++++ b/src/core/plugins/json-schema-5/components/model-deep-link.jsx
+@@ -0,0 +1,88 @@
++/**
++ * @prettier
++ */
++import React, { useCallback } from "react"
++import PropTypes from "prop-types"
++
++// "…#/components/schemas/Pet" or "…#/definitions/Pet" -> "Pet"
++export const schemaNameFromRef = (ref, isOAS3) => {
++  if (typeof ref !== "string") return null
++  const pointer = ref.slice(ref.lastIndexOf("#") + 1)
++  const prefix = isOAS3 ? "/components/schemas/" : "/definitions/"
++  if (!pointer.startsWith(prefix)) return null
++  const escaped = pointer.slice(prefix.length)
++  if (!escaped || escaped.includes("/")) return null
++  const unescaped = escaped.replace(/~1/g, "/").replace(/~0/g, "~")
++  try {
++    return decodeURIComponent(unescaped)
++  } catch {
++    return unescaped
++  }
++}
++
++// A link to a schema in the Models/Schemas section (only with `deepLinking: true`)
++const ModelDeepLink = ({
++  $ref,
++  name,
++  getConfigs,
++  specSelectors,
++  layoutActions,
++}) => {
++  const { deepLinking, defaultModelsExpandDepth } = getConfigs()
++  const isOAS3 = specSelectors.isOAS3()
++  const schemaName = name || schemaNameFromRef($ref, isOAS3)
++
++  const handleClick = useCallback(
++    (e) => {
++      // a new tab or window opens the URL as it is
++      if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) {
++        return
++      }
++      e.preventDefault()
++      e.stopPropagation()
++      layoutActions.jumpToModel(schemaName)
++    },
++    [layoutActions, schemaName]
++  )
++
++  if (!deepLinking || defaultModelsExpandDepth < 0) return null
++  if (!schemaName || !specSelectors.definitions().has(schemaName)) return null
++
++  const path = isOAS3
++    ? ["components", "schemas", schemaName]
++    : ["definitions", schemaName]
++  const href = `#/${path.map(encodeURIComponent).join("/")}`
++  const label = `Go to schema ${schemaName}`
++
++  return (
++    <a
++      className="model-deep-link"
++      href={href}
++      aria-label={label}
++      title={label}
++      onClick={handleClick}
++    >
++      <svg
++        viewBox="0 0 16 16"
++        width="14"
++        height="14"
++        aria-hidden="true"
++        focusable="false"
++      >
++        <path d="M6.6 9.4a.75.75 0 0 1 0-1.06l3.75-3.75a.75.75 0 1 1 1.06 1.06L7.66 9.4a.75.75 0 0 1-1.06 0Z" />
++        <path d="M8.9 3.1a3.25 3.25 0 0 1 4.6 4.6l-1.5 1.5a.75.75 0 1 1-1.06-1.06l1.5-1.5a1.75 1.75 0 0 0-2.48-2.48l-1.5 1.5A.75.75 0 1 1 7.4 4.6l1.5-1.5Z" />
++        <path d="M7.1 12.9a3.25 3.25 0 0 1-4.6-4.6L4 6.8a.75.75 0 0 1 1.06 1.06l-1.5 1.5a1.75 1.75 0 0 0 2.48 2.48l1.5-1.5A.75.75 0 1 1 8.6 11.4l-1.5 1.5Z" />
++      </svg>
++    </a>
++  )
++}
++
++ModelDeepLink.propTypes = {
++  $ref: PropTypes.string,
++  name: PropTypes.string,
++  getConfigs: PropTypes.func.isRequired,
++  specSelectors: PropTypes.object.isRequired,
++  layoutActions: PropTypes.object.isRequired,
++}
++
++export default ModelDeepLink
+diff --git a/src/core/plugins/json-schema-5/components/model-item.tsx b/src/core/plugins/json-schema-5/components/model-item.tsx
+index 734a151818c99a8f75edde055ecb3fcf729ee83c..324e936f2f94d5b9b0b0dd299a4a6a6e95ad953a 100644
+--- a/src/core/plugins/json-schema-5/components/model-item.tsx
++++ b/src/core/plugins/json-schema-5/components/model-item.tsx
+@@ -63,6 +63,7 @@ const ModelItem = React.memo(
+     const ModelWrapper = getComponent("ModelWrapper")
+     const ModelCollapse = getComponent("ModelCollapse")
+     const JumpToPath = getComponent("JumpToPath", true)
++    const ModelDeepLink = getComponent("ModelDeepLink", true)
+ 
+     const content = (
+       <ModelWrapper
+@@ -98,6 +99,7 @@ const ModelItem = React.memo(
+         <span className="models-jump-to-path">
+           <JumpToPath path={specPath} />
+         </span>
++        {ModelDeepLink && <ModelDeepLink name={name} />}
+         <ModelCollapse
+           classes="model-box"
+           collapsedContent={getCollapsedContent(name)}
+diff --git a/src/core/plugins/json-schema-5/components/object-model.jsx b/src/core/plugins/json-schema-5/components/object-model.jsx
+index fd3e1675abb07d76b4d3ca944bf566d7ea137370..79d1b69d22e20fc8be48241b3c719e5256a59ee4 100644
+--- a/src/core/plugins/json-schema-5/components/object-model.jsx
++++ b/src/core/plugins/json-schema-5/components/object-model.jsx
+@@ -97,6 +97,7 @@ export default class ObjectModel extends Component {
+     const Property = getComponent("Property")
+     const Link = getComponent("Link")
+     const ModelExtensions = getComponent("ModelExtensions")
++    const ModelDeepLink = getComponent("ModelDeepLink", true)
+ 
+     const JumpToPathSection = () => {
+       return (
+@@ -137,6 +138,11 @@ export default class ObjectModel extends Component {
+         <ModelCollapse
+           modelName={name}
+           title={titleEl}
++          titleAddon={
++            isRef && schema.get("$$ref") ? (
++              <ModelDeepLink $ref={schema.get("$$ref")} />
++            ) : null
++          }
+           onToggle={this.handleToggle}
+           expanded={isExpanded}
+           collapsedContent={collapsedContent}
+diff --git a/src/core/plugins/json-schema-5/components/primitive-model.jsx b/src/core/plugins/json-schema-5/components/primitive-model.jsx
+index ccd606cf54530183e0be968f77732125cb902897..6466609bfe5a9c4abf3b23fb14d64c0dc54da198 100644
+--- a/src/core/plugins/json-schema-5/components/primitive-model.jsx
++++ b/src/core/plugins/json-schema-5/components/primitive-model.jsx
+@@ -86,6 +86,7 @@ export default class Primitive extends Component {
+     const ModelCollapse = getComponent("ModelCollapse")
+     const Link = getComponent("Link")
+     const ModelExtensions = getComponent("ModelExtensions")
++    const ModelDeepLink = getComponent("ModelDeepLink", true)
+ 
+     const titleEl = title && (
+       <strong className="model-title">
+@@ -97,6 +98,11 @@ export default class Primitive extends Component {
+       <span className="model">
+         <ModelCollapse
+           title={titleEl}
++          titleAddon={
++            schema.get("$$ref") ? (
++              <ModelDeepLink $ref={schema.get("$$ref")} />
++            ) : null
++          }
+           onToggle={this.handleToggle}
+           expanded={isExpanded}
+           collapsedContent="[...]"
+diff --git a/src/core/plugins/json-schema-5/index.js b/src/core/plugins/json-schema-5/index.js
+index 3e1f887767eb2efbbaae9537174cfe89013d4484..a0917f2e1a21bd4a9a738925cc0643635cee1553 100644
+--- a/src/core/plugins/json-schema-5/index.js
++++ b/src/core/plugins/json-schema-5/index.js
+@@ -2,6 +2,7 @@
+  * @prettier
+  */
+ import ModelCollapse from "./components/model-collapse"
++import ModelDeepLink from "./components/model-deep-link"
+ import ModelExample from "./components/model-example"
+ import ModelWrapper from "./components/model-wrapper"
+ import Model from "./components/model"
+@@ -21,6 +22,7 @@ const JSONSchema5Plugin = () => ({
+     modelExample: ModelExample,
+     ModelWrapper,
+     ModelCollapse,
++    ModelDeepLink,
+     Model,
+     Models,
+     EnumModel,
+diff --git a/src/style/_models.scss b/src/style/_models.scss
+index 4e485eb11527893fb10200f9372b4b5e63455211..c506f86fd20eb161d19259b8b45f32d1df01002b 100644
+--- a/src/style/_models.scss
++++ b/src/style/_models.scss
+@@ -270,9 +270,17 @@ section.models {
+       right: 5px;
+       opacity: 0.65;
+     }
++
++    > .model-deep-link {
++      position: absolute;
++      top: 13px;
++      right: 32px;
++    }
+   }
+ 
+   .models-scroll {
++    // offsetParent of the schemas, so scrolling to one inside the list lands on it
++    position: relative;
+     max-height: min(60vh, 800px);
+     overflow-y: auto;
+     padding-top: 20px;
+@@ -310,6 +318,27 @@ section.models {
+   }
+ }
+ 
++.model-deep-link {
++  display: inline-block;
++
++  margin: 0 4px;
++
++  vertical-align: middle;
++
++  opacity: 0.55;
++  color: inherit;
++  line-height: 0;
++
++  svg {
++    fill: currentColor;
++  }
++
++  &:hover,
++  &:focus-visible {
++    opacity: 1;
++  }
++}
++
+ .model-title {
+   font-size: 16px;
+   font-weight: inherit;
+diff --git a/test/unit/core/plugins/deep-linking/layout.js b/test/unit/core/plugins/deep-linking/layout.js
+new file mode 100644
+index 0000000000000000000000000000000000000000..04788c479ef346f04ee7f34499979e6addb9a6e8
+--- /dev/null
++++ b/test/unit/core/plugins/deep-linking/layout.js
+@@ -0,0 +1,124 @@
++import layout, {
++  jumpToModel,
++  parseDeepLinkHash,
++  show,
++} from "core/plugins/deep-linking/layout"
++
++const { selectors } = layout.statePlugins.layout
++
++describe("deep-linking layout: schemas", () => {
++  afterEach(() => {
++    window.history.replaceState(null, "", "#")
++    document.body.innerHTML = ""
++  })
++
++  it("maps a schema hash to its key and back, leaving operations and tags as they were", () => {
++    const toKey = (arr) => selectors.isShownKeyFromUrlHashArray(null, arr)
++    const toHash = (key) => selectors.urlHashArrayFromIsShownKey(null, key)
++
++    expect(toKey(["components", "schemas", "Pet"])).toEqual(["components", "schemas", "Pet"])
++    expect(toKey(["definitions", "Pet"])).toEqual(["definitions", "Pet"])
++    expect(toKey(["pet", "addPet"])).toEqual(["operations", "pet", "addPet"])
++    expect(toKey(["pet"])).toEqual(["operations-tag", "pet"])
++    expect(toKey(["components", "schemas"])).toEqual(["operations", "components", "schemas"])
++
++    expect(toHash(["components", "schemas", "Pet"])).toEqual(["components", "schemas", "Pet"])
++    expect(toHash(["definitions", "Pet"])).toEqual(["definitions", "Pet"])
++    expect(toHash(["operations", "pet", "addPet"])).toEqual(["pet", "addPet"])
++    expect(toHash(["components", "schemas"])).toEqual([])
++    expect(toHash(["definitions"])).toEqual([])
++    expect(toHash(["components", "schemas", "Pet", "properties", "tags"])).toEqual([])
++  })
++
++  it("puts an expanded schema's path in the hash when deepLinking is on", () => {
++    const system = {
++      getConfigs: () => ({ deepLinking: true }),
++      layoutSelectors: {
++        urlHashArrayFromIsShownKey: (key) => selectors.urlHashArrayFromIsShownKey(null, key),
++      },
++    }
++    const ori = jest.fn()
++    show(ori, system)(["components", "schemas", "Pet Food"], true)
++    expect(ori).toHaveBeenCalled()
++    expect(window.location.hash).toEqual("#/components/schemas/Pet%20Food")
++    show(ori, system)(["components", "schemas", "Pet Food"], false)
++    expect(window.location.hash).toEqual("#/")
++
++    window.history.replaceState(null, "", "#")
++    show(ori, { ...system, getConfigs: () => ({ deepLinking: false }) })(["definitions", "Pet"], true)
++    expect(window.location.hash).toEqual("")
++  })
++
++  const parseSystem = (deepLinking) => ({
++    getConfigs: () => ({ deepLinking }),
++    layoutSelectors: {
++      isShownKeyFromUrlHashArray: (arr) => selectors.isShownKeyFromUrlHashArray(null, arr),
++    },
++    layoutActions: {
++      show: jest.fn(),
++      scrollTo: jest.fn(),
++      scrollToVirtualizedSchema: jest.fn(),
++      scrollToVirtualizedOperation: jest.fn(),
++    },
++  })
++
++  it("opens and scrolls to a schema from the hash", () => {
++    const system = parseSystem(true)
++    parseDeepLinkHash("#/components/schemas/Pet")(system)
++    const { show: s, scrollTo, scrollToVirtualizedSchema, scrollToVirtualizedOperation } = system.layoutActions
++    expect(s.mock.calls).toEqual([
++      [["components", "schemas"], true],
++      [["components", "schemas", "Pet"], true],
++    ])
++    expect(scrollTo).toHaveBeenCalledWith(["components", "schemas", "Pet"])
++    expect(scrollToVirtualizedSchema).toHaveBeenCalledWith("Pet")
++    expect(scrollToVirtualizedOperation).not.toHaveBeenCalled()
++
++    const s2 = parseSystem(true)
++    parseDeepLinkHash("#/definitions/Pet")(s2)
++    expect(s2.layoutActions.show.mock.calls).toEqual([
++      [["definitions"], true],
++      [["definitions", "Pet"], true],
++    ])
++  })
++
++  it("leaves operation links and deepLinking: false as they were", () => {
++    const system = parseSystem(true)
++    parseDeepLinkHash("#/pet/addPet")(system)
++    expect(system.layoutActions.show.mock.calls).toEqual([
++      [["operations-tag", "pet"], true],
++      [["operations", "pet", "addPet"], true],
++    ])
++    expect(system.layoutActions.scrollToVirtualizedSchema).not.toHaveBeenCalled()
++
++    const off = parseSystem(false)
++    parseDeepLinkHash("#/components/schemas/Pet")(off)
++    expect(off.layoutActions.show).not.toHaveBeenCalled()
++  })
++
++  it("jumpToModel opens the section and the schema and scrolls to it", () => {
++    const layoutActions = {
++      show: jest.fn(),
++      scrollTo: jest.fn(),
++      scrollToElement: jest.fn(),
++      scrollToVirtualizedSchema: jest.fn(),
++    }
++    // not rendered yet
++    jumpToModel("Pet")({ layoutActions, specSelectors: { isOAS3: () => true } })
++    expect(layoutActions.show.mock.calls).toEqual([
++      [["components", "schemas"], true],
++      [["components", "schemas", "Pet"], true],
++    ])
++    expect(layoutActions.scrollTo).toHaveBeenCalledWith(["components", "schemas", "Pet"])
++    expect(layoutActions.scrollToVirtualizedSchema).toHaveBeenCalledWith("Pet")
++
++    // rendered, not virtualized: scroll straight to it
++    document.body.innerHTML = `<section class="models"><div class="model-container" data-name="Pet"></div></section>`
++    const direct = { ...layoutActions, scrollTo: jest.fn(), scrollToElement: jest.fn(), scrollToVirtualizedSchema: jest.fn() }
++    jumpToModel("Pet")({ layoutActions: direct, specSelectors: { isOAS3: () => false } })
++    expect(direct.show).toHaveBeenCalledWith(["definitions", "Pet"], true)
++    expect(direct.scrollToElement).toHaveBeenCalledWith(document.querySelector(".model-container"))
++    expect(direct.scrollTo).not.toHaveBeenCalled()
++    expect(direct.scrollToVirtualizedSchema).not.toHaveBeenCalled()
++  })
++})
+diff --git a/test/unit/core/plugins/json-schema-5/components/model-deep-link.jsx b/test/unit/core/plugins/json-schema-5/components/model-deep-link.jsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..4d81e778fbc5308fd44ee762760e7106286b72a4
+--- /dev/null
++++ b/test/unit/core/plugins/json-schema-5/components/model-deep-link.jsx
+@@ -0,0 +1,57 @@
++import React from "react"
++import { shallow } from "enzyme"
++import { Map } from "immutable"
++import ModelDeepLink, {
++  schemaNameFromRef,
++} from "core/plugins/json-schema-5/components/model-deep-link"
++
++describe("<ModelDeepLink/>", () => {
++  const props = (over = {}, configs = {}) => ({
++    getConfigs: () => ({ deepLinking: true, defaultModelsExpandDepth: 1, ...configs }),
++    specSelectors: {
++      isOAS3: () => true,
++      definitions: () => Map({ Pet: Map(), "Pet/Food": Map() }),
++    },
++    layoutActions: { jumpToModel: jest.fn() },
++    ...over,
++  })
++
++  it("reads the schema name from a local $ref", () => {
++    expect(schemaNameFromRef("#/components/schemas/Pet", true)).toEqual("Pet")
++    expect(schemaNameFromRef("/specs/api.json#/components/schemas/Pet", true)).toEqual("Pet")
++    expect(schemaNameFromRef("#/components/schemas/Pet~1Food", true)).toEqual("Pet/Food")
++    expect(schemaNameFromRef("#/definitions/Pet", false)).toEqual("Pet")
++    expect(schemaNameFromRef("#/definitions/Pet", true)).toEqual(null)
++    expect(schemaNameFromRef("#/components/schemas/Pet/properties/id", true)).toEqual(null)
++    expect(schemaNameFromRef(undefined, true)).toEqual(null)
++  })
++
++  it("links to the schema and jumps there on click", () => {
++    const p = props({ $ref: "#/components/schemas/Pet" })
++    const wrapper = shallow(<ModelDeepLink {...p} />)
++    const a = wrapper.find("a")
++    expect(a.prop("href")).toEqual("#/components/schemas/Pet")
++    expect(a.prop("aria-label")).toEqual("Go to schema Pet")
++    const e = { button: 0, preventDefault: jest.fn(), stopPropagation: jest.fn() }
++    a.simulate("click", e)
++    expect(e.preventDefault).toHaveBeenCalled()
++    expect(p.layoutActions.jumpToModel).toHaveBeenCalledWith("Pet")
++
++    const e2 = { button: 0, metaKey: true, preventDefault: jest.fn(), stopPropagation: jest.fn() }
++    a.simulate("click", e2)
++    expect(e2.preventDefault).not.toHaveBeenCalled()
++    expect(p.layoutActions.jumpToModel).toHaveBeenCalledTimes(1)
++  })
++
++  it("escapes the name in the link", () => {
++    const wrapper = shallow(<ModelDeepLink {...props({ name: "Pet/Food" })} />)
++    expect(wrapper.find("a").prop("href")).toEqual("#/components/schemas/Pet%2FFood")
++  })
++
++  it("renders nothing without deepLinking, without a Models section or for an unknown schema", () => {
++    expect(shallow(<ModelDeepLink {...props({ name: "Pet" }, { deepLinking: false })} />).isEmptyRender()).toBe(true)
++    expect(shallow(<ModelDeepLink {...props({ name: "Pet" }, { defaultModelsExpandDepth: -1 })} />).isEmptyRender()).toBe(true)
++    expect(shallow(<ModelDeepLink {...props({ $ref: "#/components/schemas/Nope" })} />).isEmptyRender()).toBe(true)
++    expect(shallow(<ModelDeepLink {...props({ $ref: "other.json#/definitions/Pet" })} />).isEmptyRender()).toBe(true)
++  })
++})
