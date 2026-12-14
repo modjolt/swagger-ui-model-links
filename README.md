@@ -8,26 +8,28 @@ In [Swagger UI](https://github.com/swagger-api/swagger-ui) **v5.36.0** with `dee
 
 ## Try this mod
 
-**Where it works** (ModJolt 0.4.0-rc.3, adding this mod as someone else's code):
+**Where it works** (ModJolt 0.4.0-rc.4, adding this mod as someone else's code):
 
 | System | This mod | How we know |
 |---|---|---|
-| macOS (Apple silicon) | Not supported in 0.4.0-rc.3 | Its checks drive a browser, and on macOS ModJolt starts no browser for someone else's code. After your approval the import stops with the reason; `modjolt abort` leaves the mod out. |
+| macOS (Apple silicon) | Not supported natively on macOS | Its checks drive a browser, and on macOS ModJolt starts no browser for someone else's code. After your approval the import stops with the reason; `modjolt abort` leaves the mod out. |
 | Linux | Known issue | In a Debian 13 VM, `npm ci` (npm 10.9) says Swagger UI v5.36.0's own lock file is out of sync, so it stops before the mod. |
 
 Build notes: Node.js 22. Builds the app before its checks. Same Swagger UI v5.36.0 whose `npm ci` failed in the Debian 13 VM for example-placeholders; its build uses BSD `sed -i ""` (not exercised on Linux).
 
-For Linux: paste this into Claude Code on a Linux machine. Expect it to stop: in a Debian 13 VM, `npm ci` (npm 10.9) says Swagger UI v5.36.0's own lock file is out of sync, so it stops before the mod. Browser checks of someone else's mods are verified on Linux only in the maintainers' virtual machines. On a Mac it stops after your approval (see above).
+**1. Install ModJolt in Claude Code** (once): `/plugin install modjolt --marketplace modjolt/modjolt`. One plugin brings the skill and the `modjolt` command, pinned to the current release.
+
+**2.** For Linux: paste this into Claude Code on a Linux machine. Expect it to stop: in a Debian 13 VM, `npm ci` (npm 10.9) says Swagger UI v5.36.0's own lock file is out of sync, so it stops before the mod. Browser checks of someone else's mods are verified on Linux only in the maintainers' virtual machines. On a Mac it stops after your approval (see above).
 
 ```text
-Give me swagger-api/swagger-ui with this exact mod: https://github.com/modjolt/swagger-ui-model-links/tree/984415d500ba685a844f035e3c1453b09efcefdc/model-links and nothing else. If ModJolt is not installed, get it only from its official release https://github.com/modjolt/modjolt/releases/tag/v0.4.0-rc.3 and, before installing, verify the release and asset attestations with gh and check that the archive's SHA-256 is 0157dd5af28eb511f6777d3ef3fb35b0e6e86d9928a8ddb3c059999b18410053. Use a fresh copy of the Swagger UI version the mod names. Show me what the mods change and stop for my own approval before any third-party code runs. Then open the working app. Stop if any verification fails.
+Give me swagger-api/swagger-ui with this exact mod: https://github.com/modjolt/swagger-ui-model-links/tree/984415d500ba685a844f035e3c1453b09efcefdc/model-links and nothing else. Use ModJolt from its Claude Code plugin; if ModJolt is not installed, stop and ask me to run /plugin install modjolt --marketplace modjolt/modjolt first. Use a fresh copy of the swagger-ui version the mod names. Show me what the mod changes and stop for my own approval before any third-party code runs. Then open the working app.
 ```
 
 This link is pinned to one exact version (commit `984415d500ba685a844f035e3c1453b09efcefdc`); this page can change, the pinned files can't.
 
 **Before you paste it:**
 - Check that the ModJolt link in it really is `github.com/modjolt/modjolt`. An attestation shows the file came from that release; it doesn't make the code safe.
-- It needs Claude Code on macOS (Apple silicon) or Linux ([see PLATFORMS](https://github.com/modjolt/modjolt/blob/main/docs/PLATFORMS.md)), Node.js 22, git, the GitHub CLI (`gh`) signed in to any GitHub account (to verify the release), on Linux also bubblewrap and Chromium from the distribution (not a snap), and a few GB free ([full list](https://github.com/modjolt/modjolt/blob/main/docs/QUICKSTART.md)).
+- It needs Claude Code on macOS (Apple silicon) or Linux ([see PLATFORMS](https://github.com/modjolt/modjolt/blob/main/docs/PLATFORMS.md)), Node.js 22, git, on Linux also bubblewrap and Chromium from the distribution (not a snap), and a few GB free ([full list](https://github.com/modjolt/modjolt/blob/main/docs/QUICKSTART.md)).
 - Use a test setup: the customised app runs with your own rights, and undo restores code, not data.
 
 **What it does and doesn't do:** Clicking the link icon next to a referenced type (property, array items, nested type, request or response schema) opens the Schemas/Models section, expands that schema and scrolls to it; clicking the type name still expands it in place, as stock does. Each schema's URL is its `$ref` path (`#/components/schemas/Pet` for OpenAPI 3, `#/definitions/Pet` for Swagger 2.0): opening it shows the schema expanded, and expanding a schema puts its URL in the address bar, as operations do. Works with the virtualized schema list (checked with 120 schemas). With `deepLinking: false` nothing changes (checked against stock). Limits: OpenAPI 3.0 and Swagger 2.0 only (3.1 uses a different renderer); same-document refs only; a Swagger 2.0 tag named `definitions` clashes with schema URLs; dark mode not checked. Verified on v5.36.0 only. It changes your own local copy of Swagger UI, not a hosted Swagger UI or the swagger-ui-dist package. It answers [swagger-ui#1369](https://github.com/swagger-api/swagger-ui/issues/1369).
