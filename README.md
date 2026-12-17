@@ -11,6 +11,8 @@
 
 In [Swagger UI](https://github.com/swagger-api/swagger-ui) **v5.36.0** with `deepLinking: true`, every schema gets a URL (`#/components/schemas/Pet`) and every `$ref` type gets a small link icon that jumps to it.
 
+**Asked for in** [swagger-ui #1369](https://github.com/swagger-api/swagger-ui/issues/1369) ([our answer](https://github.com/swagger-api/swagger-ui/issues/1369#issuecomment-7655726250)).
+
 ## Install
 
 **1.** Once, in Claude Code:
