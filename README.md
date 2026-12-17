@@ -5,8 +5,6 @@
 
 **Official ModJolt mod.** Not endorsed by the Swagger UI project or SmartBear.
 
-**Runs on macOS.** Its checks need a browser, so they do not run on a Mac: ModJolt adds the mod and marks it NOT CHECKED ON THIS MAC. On Linux there is a known issue: in a Debian 13 VM, `npm ci` (npm 10.9) says Swagger UI v5.36.0's own lock file is out of sync, so it stops before the mod.
-
 ![Swagger UI Schemas section with link icons next to the Category, Tag and Owner references inside Pet and on every schema](images/schema-links.png)
 
 In [Swagger UI](https://github.com/swagger-api/swagger-ui) **v5.36.0** with `deepLinking: true`, every schema gets a URL (`#/components/schemas/Pet`) and every `$ref` type gets a small link icon that jumps to it.
@@ -14,6 +12,8 @@ In [Swagger UI](https://github.com/swagger-api/swagger-ui) **v5.36.0** with `dee
 **Asked for in** [swagger-ui #1369](https://github.com/swagger-api/swagger-ui/issues/1369) ([our answer](https://github.com/swagger-api/swagger-ui/issues/1369#issuecomment-7655726250)).
 
 ## Install
+
+**Runs on macOS.** Its checks need a browser, so they do not run on a Mac: ModJolt adds the mod and marks it NOT CHECKED ON THIS MAC. On Linux there is a known issue: in a Debian 13 VM, `npm ci` (npm 10.9) says Swagger UI v5.36.0's own lock file is out of sync, so it stops before the mod.
 
 **1.** Once, in Claude Code:
 
